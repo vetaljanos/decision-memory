@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::error::{Error, Result};
 
@@ -143,10 +143,20 @@ pub fn resolve(path: &Path) -> PathBuf {
             real.pop();
             continue;
         }
-        let next = real.join(part);
+        let next = real.join(&part);
+        // A bare Windows prefix is left alone: `C:` means the current directory of that drive, and
+        // the root that follows would cut off all but the prefix of what replaced it.
+        let is_prefix = matches!(
+            Path::new(&part).components().next(),
+            Some(Component::Prefix(_))
+        );
         match fs::read_link(&next) {
-            // A link met twice is a loop: it stays unresolved.
+            // Each link is followed once, so that loops end; a loop stays unresolved.
             Ok(target) if followed.insert(next.clone()) => rest.extend(parts(&target)),
+            // What exists gets the form that `canonicalize` gives, such as long for short names.
+            _ if next.has_root() && !is_prefix => {
+                real = fs::canonicalize(&next).map_or(next, |found| without_verbatim(&found));
+            }
             _ => real = next,
         }
     }
