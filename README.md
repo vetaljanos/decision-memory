@@ -9,7 +9,21 @@ A command-line tool that keeps a project's decisions as Markdown records and fin
 
 ## Install
 
-There are no released executables yet. Build it from source with a recent stable [Rust](https://www.rust-lang.org/tools/install) toolchain:
+Download the archive for your system from the [releases page](https://github.com/vetaljanos/decision-memory/releases), unpack it and put `decision-memory` into a directory on your `PATH`. It needs no Rust, Python or Node.
+
+| System | Archive name ends with |
+|---|---|
+| macOS, Apple silicon | `aarch64-apple-darwin.tar.gz` |
+| macOS, Intel | `x86_64-apple-darwin.tar.gz` |
+| Linux, x86-64 | `x86_64-unknown-linux-musl.tar.gz` |
+| Linux, ARM64 | `aarch64-unknown-linux-musl.tar.gz` |
+| Windows, x86-64 | `x86_64-pc-windows-msvc.zip` |
+
+`SHA256SUMS` holds the checksums. The executables are not signed by Apple or Microsoft, so the system may warn about them. On macOS, `xattr -d com.apple.quarantine decision-memory` lifts the block on a file downloaded with a browser.
+
+### From source
+
+With a recent stable [Rust](https://www.rust-lang.org/tools/install) toolchain:
 
 ```sh
 git clone https://github.com/vetaljanos/decision-memory.git
@@ -18,8 +32,6 @@ cargo install --path . --locked
 ```
 
 This repository uses Git's SHA-256 object format, so it needs a Git version that supports it.
-
-The finished executable needs no Rust, Python or Node.
 
 ## Use
 
@@ -54,7 +66,7 @@ D-001 [in-force] Sessions live in signed cookies, not in a server-side store.
 | `supersede NEW OLD` | Records in both decisions that the new one replaces the old one; `--partial` for a part of it |
 | `next-id` | Prints the next free ID |
 
-Every command takes `--json` for output that programs can read, and `--help`.
+Every command takes `--json` for output that programs can read, and `--help`. `decision-memory --version` prints the version.
 
 ## Agents
 

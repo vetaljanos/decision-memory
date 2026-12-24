@@ -448,6 +448,34 @@ fn a_wrong_command_line_exits_2() {
 }
 
 #[test]
+fn version_is_the_package_version_without_a_config() {
+    let project = Project::empty();
+    let version = env!("CARGO_PKG_VERSION");
+    for flag in ["--version", "-V"] {
+        let text = format!("decision-memory {version}\n");
+        assert_eq!(project.run(&[flag]).ok(), text, "{flag}");
+    }
+    let json = format!(
+        "{{\"schema_version\":1,\"command\":\"version\",\"ok\":true,\"version\":\"{version}\"}}\n"
+    );
+    for args in [["--json", "--version"], ["--version", "--json"]] {
+        assert_eq!(project.run(&args).ok(), json, "{args:?}");
+    }
+}
+
+#[test]
+fn version_is_not_an_option_of_a_command() {
+    let project = Project::empty();
+    let text = project.run(&["search", "--version"]);
+    assert_eq!(text.code, Some(2), "{text:?}");
+    assert_eq!(text.stdout, "");
+    assert!(text.stderr.starts_with("error: "), "{text:?}");
+    let run = project.run(&["search", "--version", "--json"]);
+    let error = run.error(2, "search");
+    assert_eq!(error["code"], "usage");
+}
+
+#[test]
 fn invalid_utf8_is_refused() {
     let cases: [(&[u8], &str); 3] = [
         (b"Title \xff\n", "invalid start byte at byte 6"),
