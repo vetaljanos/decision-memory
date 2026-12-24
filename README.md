@@ -22,8 +22,8 @@ Download the archive for your system from the [releases page](https://github.com
 On macOS and Linux, with the target from the table:
 
 ```sh
-version=1.0.0
 target=aarch64-apple-darwin
+version=$(curl -fsSL https://api.github.com/repos/vetaljanos/decision-memory/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')
 curl -fsSL "https://github.com/vetaljanos/decision-memory/releases/download/v$version/decision-memory-$version-$target.tar.gz" | tar -xz
 mkdir -p ~/.local/bin
 mv "decision-memory-$version-$target/decision-memory" ~/.local/bin/
@@ -72,7 +72,7 @@ D-001 [in-force] Sessions live in signed cookies, not in a server-side store.
 | Command | What it does |
 |---|---|
 | `init` | Sets up a project, or brings its agent instructions up to date |
-| `add TITLE --summary TEXT` | Creates a decision with the next free ID; `--body FILE` or `--body -` adds the text |
+| `add TITLE --summary TEXT` | Creates a decision with the next free ID and the current date; `--body FILE` or `--body -` adds the text |
 | `search TEXT` | Finds the decisions that match best |
 | `show ID` | Shows one decision with its status and links |
 | `supersede NEW OLD` | Records in both decisions that the new one replaces the old one; `--partial` for a part of it |

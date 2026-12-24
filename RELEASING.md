@@ -8,7 +8,7 @@ The version is the one in `Cargo.toml`, as `MAJOR.MINOR.PATCH` ([Semantic Versio
 
 ## Steps
 
-1. In a pull request, set `version` in `Cargo.toml` and in the install command of `README.md`, and run `cargo check`, which updates `Cargo.lock`. The pull request also tries the release build. Merge it.
+1. In a pull request, set `version` in `Cargo.toml` and run `cargo check`, which updates `Cargo.lock`. The pull request also tries the release build. Merge it.
 2. Tag the merged commit and push the tag:
 
    ```sh

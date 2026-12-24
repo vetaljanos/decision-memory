@@ -7,12 +7,22 @@ use std::fs;
 
 use common::Project;
 use serde_json::{Value, json};
+use time::{Date, OffsetDateTime};
 
 const BOTH: &str = r#"layouts = ["single-file", "multi-decision"]"#;
 const MULTI: &str = r#"layouts = ["multi-decision"]"#;
 
 fn docs(name: &str) -> String {
     format!("docs/decisions/{name}")
+}
+
+/// The `Date:` line of a created record. Checks its form, but not which day it names.
+fn date_line(project: &Project, name: &str) -> String {
+    let text = fs::read_to_string(project.path(&docs(name))).unwrap();
+    let line = text.lines().find(|l| l.starts_with("Date: ")).unwrap();
+    let form = line.replace(|c: char| c.is_ascii_digit(), "9");
+    assert_eq!(form, "Date: 9999-99-99", "{line}");
+    line.to_owned()
 }
 
 #[test]
@@ -27,10 +37,10 @@ fn a_record_is_created_with_the_next_free_id() {
         "  Green: it is calm  ",
     ]);
     assert_eq!(run.ok(), "D-005 D-005-paint-the-shed.md\n");
-    expected.insert(
-        docs("D-005-paint-the-shed.md"),
-        "# D-005: Paint the shed\n\nSummary: Green: it is calm\nStatus: in-force\n".into(),
-    );
+    let name = "D-005-paint-the-shed.md";
+    let date = date_line(&project, name);
+    let text = "# D-005: Paint the shed\n\nSummary: Green: it is calm\nStatus: in-force\n";
+    expected.insert(docs(name), format!("{text}{date}\n").into_bytes());
     assert_eq!(project.snapshot(), expected);
 
     let args = [
@@ -47,9 +57,10 @@ fn a_record_is_created_with_the_next_free_id() {
         "id": "D-006", "path": "D-006-fence.md",
     });
     assert_eq!(project.run(&args).json(), expected_json);
+    let date = date_line(&project, "D-006-fence.md");
     expected.insert(
         docs("D-006-fence.md"),
-        "# D-006: Fence\n\nSummary: Wood\nStatus: draft\n".into(),
+        format!("# D-006: Fence\n\nSummary: Wood\nStatus: draft\n{date}\n").into_bytes(),
     );
     assert_eq!(project.snapshot(), expected);
     let shown = project.run(&["show", "D-006", "--json"]).json();
@@ -74,9 +85,10 @@ fn the_id_counts_both_layouts_and_follows_the_prefix() {
         let mut expected = project.snapshot();
         let run = project.run(&["add", "Next", "--summary", "s"]);
         assert_eq!(run.ok(), format!("{id} {id}-next.md\n"));
+        let date = date_line(&project, &format!("{id}-next.md"));
         expected.insert(
             docs(&format!("{id}-next.md")),
-            format!("# {id}: Next\n\nSummary: s\nStatus: in-force\n").into_bytes(),
+            format!("# {id}: Next\n\nSummary: s\nStatus: in-force\n{date}\n").into_bytes(),
         );
         assert_eq!(project.snapshot(), expected, "{config}");
     }
@@ -108,12 +120,52 @@ fn the_body_follows_a_blank_line_with_lf_and_one_final_line_end() {
                 project.run(&args)
             };
             assert_eq!(run.ok(), "D-002 D-002-shed.md\n", "{body:?}");
-            let text = format!("# D-002: Shed\n\nSummary: s\nStatus: in-force\n\n{written}");
+            let date = date_line(&project, "D-002-shed.md");
+            let text =
+                format!("# D-002: Shed\n\nSummary: s\nStatus: in-force\n{date}\n\n{written}");
             expected.insert(docs("D-002-shed.md"), text.into_bytes());
             assert_eq!(project.snapshot(), expected, "{body:?} {from_stdin}");
             let shown = project.run(&["show", "D-002", "--json"]).json();
             assert_eq!(shown["own_status"], "in-force");
         }
+    }
+}
+
+/// Runs `add` in `zone` and checks that the line after `Status:` names the day that `today`
+/// gives just before or just after the run, so that midnight may pass in between.
+fn dated(zone: &str, today: impl Fn() -> Date) {
+    let project = Project::new("", &[]);
+    let before = today();
+    let run = project.run_in_zone(zone, &["add", "Shed", "--summary", "s"]);
+    let after = today();
+    assert_eq!(run.ok(), "D-001 D-001-shed.md\n");
+    let text = fs::read_to_string(project.path(&docs("D-001-shed.md"))).unwrap();
+    let mut lines = text.lines().skip_while(|l| !l.starts_with("Status: "));
+    let date = lines.nth(1).unwrap_or_default();
+    let days = [before, after].map(|day| format!("Date: {day}"));
+    assert!(days.iter().any(|d| d == date), "{zone}: {days:?}\n{text}");
+}
+
+#[test]
+fn a_new_record_names_the_current_day_after_its_status() {
+    dated("UTC0", || {
+        // Windows ignores `TZ`. Elsewhere the local offset is not to be had in a test thread.
+        #[cfg(windows)]
+        let now = OffsetDateTime::now_local().unwrap();
+        #[cfg(not(windows))]
+        let now = OffsetDateTime::now_utc();
+        now.date()
+    });
+}
+
+/// The two zones are 26 hours apart, so the UTC day is wrong for at least one of them.
+#[cfg(unix)]
+#[test]
+fn the_date_is_the_local_day_not_the_utc_one() {
+    // The sign in `TZ` is the reverse of the offset from UTC.
+    for (zone, hours) in [("XXX-14", 14), ("XXX12", -12)] {
+        let offset = time::UtcOffset::from_hms(hours, 0, 0).unwrap();
+        dated(zone, || OffsetDateTime::now_utc().to_offset(offset).date());
     }
 }
 

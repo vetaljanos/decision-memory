@@ -4,6 +4,7 @@ use std::io::{self, Read};
 use std::path::Path;
 
 use serde_json::Map;
+use time::{Date, OffsetDateTime};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::commands::Output;
@@ -35,7 +36,9 @@ pub fn run(
     let _lock = write::lock(&config.decision_dir)?;
     let mut files = scan::read_files(config, &scan::ALL_LAYOUTS)?;
     let id = scan::free_id(&files, config);
-    let mut text = format!("# {id}: {title}\n\nSummary: {summary}\nStatus: {status}\n");
+    let date = today();
+    let mut text =
+        format!("# {id}: {title}\n\nSummary: {summary}\nStatus: {status}\nDate: {date}\n");
     if let Some(body) = body {
         text.push_str(&format!("\n{}\n", body.trim_end_matches('\n')));
     }
@@ -56,6 +59,14 @@ pub fn run(
             ("path".to_owned(), path.into()),
         ]),
     })
+}
+
+/// The user's calendar day, or the UTC one when the local offset cannot be found. Prints as
+/// `YYYY-MM-DD`.
+fn today() -> Date {
+    OffsetDateTime::now_local()
+        .unwrap_or_else(|_| OffsetDateTime::now_utc())
+        .date()
 }
 
 /// The text of `--body` with `\n` line ends.
