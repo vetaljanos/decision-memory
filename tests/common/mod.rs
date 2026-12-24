@@ -49,6 +49,12 @@ impl Project {
         run_in(&self.0, args)
     }
 
+    /// Like `run`, in the time zone `zone`. Windows does not read `TZ`.
+    #[allow(dead_code)]
+    pub fn run_in_zone(&self, zone: &str, args: &[&str]) -> Run {
+        finished(command(&self.0, args).env("TZ", zone).output().unwrap())
+    }
+
     /// Like `run`, with `input` on standard input.
     #[allow(dead_code)]
     pub fn run_with_input(&self, args: &[&str], input: &[u8]) -> Run {

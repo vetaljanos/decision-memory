@@ -56,7 +56,7 @@ pub fn load(file: Option<&Path>) -> Result<Config> {
             let start = textio::display(&cwd);
             let message = format!(
                 "no {FILE_NAME} in {start} or any directory above it; \
-                 create one at the project root or pass --config FILE"
+                 run `decision-memory init` at the project root or pass --config FILE"
             );
             Error::config("config", message)
         })?,

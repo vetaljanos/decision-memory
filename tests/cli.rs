@@ -604,6 +604,22 @@ fn a_faulty_config_exits_2_and_names_the_key() {
 }
 
 #[test]
+fn without_a_config_the_error_names_init() {
+    let project = Project::empty();
+    let cases: [(&[&str], &str); 2] = [
+        (&["add", "Shed", "--summary", "s"], "add"),
+        (&["search", "lamp"], "search"),
+    ];
+    for (args, command) in cases {
+        let args = [args, &["--json"]].concat();
+        let error = project.run(&args).error(2, command);
+        assert_eq!(error["code"], "config", "{command}");
+        let message = error["message"].as_str().unwrap();
+        assert!(message.contains("decision-memory init"), "{message}");
+    }
+}
+
+#[test]
 fn a_missing_config_or_default_directory_exits_2() {
     let project = Project::empty();
     project.write("bad.toml", b"\xff");

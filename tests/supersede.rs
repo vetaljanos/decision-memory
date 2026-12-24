@@ -200,6 +200,42 @@ fn both_records_get_the_link_and_a_full_one_ends_the_old_status() {
 }
 
 #[test]
+fn a_date_line_stays_as_it_is_and_may_be_absent() {
+    let old = "# D-001: Old\n\nSummary: old\nStatus: in-force\nDate: 2020-02-29\n\nText.\n";
+    let old_done = "# D-001: Old\n\nSummary: old\nStatus: superseded\nSuperseded-by: D-002\n\
+        Date: 2020-02-29\n\nText.\n";
+    all_succeed(&[
+        Case {
+            name: "both records have a date",
+            old,
+            new: "# D-002: New\n\nSummary: new\nStatus: in-force\nDate: 2021-03-01\n\nText.\n",
+            options: &[],
+            old_after: old_done,
+            new_after: "# D-002: New\n\nSummary: new\nStatus: in-force\nSupersedes: D-001\n\
+                Date: 2021-03-01\n\nText.\n",
+            changes: &[
+                "D-002-new.md:5: Supersedes: D-001",
+                "D-001-old.md:4: Status: superseded (was: in-force)",
+                "D-001-old.md:5: Superseded-by: D-002",
+            ],
+        },
+        Case {
+            name: "only the old record has a date",
+            old,
+            new: NEW,
+            options: &[],
+            old_after: old_done,
+            new_after: NEW_DONE,
+            changes: &[
+                "D-002-new.md:5: Supersedes: D-001",
+                "D-001-old.md:4: Status: superseded (was: in-force)",
+                "D-001-old.md:5: Superseded-by: D-002",
+            ],
+        },
+    ]);
+}
+
+#[test]
 fn a_new_line_takes_over_the_bullet_of_its_neighbour() {
     all_succeed(&[
         Case {
