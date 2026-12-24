@@ -15,6 +15,11 @@ on:
 permissions:
   contents: read
 
+# Only a trial build gives way to a newer one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   version:
     name: version

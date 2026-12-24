@@ -19,6 +19,18 @@ Download the archive for your system from the [releases page](https://github.com
 | Linux, ARM64 | `aarch64-unknown-linux-musl.tar.gz` |
 | Windows, x86-64 | `x86_64-pc-windows-msvc.zip` |
 
+On macOS and Linux, with the target from the table:
+
+```sh
+version=1.0.0
+target=aarch64-apple-darwin
+curl -fsSL "https://github.com/vetaljanos/decision-memory/releases/download/v$version/decision-memory-$version-$target.tar.gz" | tar -xz
+mkdir -p ~/.local/bin
+mv "decision-memory-$version-$target/decision-memory" ~/.local/bin/
+```
+
+`~/.local/bin` must be on your `PATH`. `decision-memory --version` shows whether it worked.
+
 `SHA256SUMS` holds the checksums. The executables are not signed by Apple or Microsoft, so the system may warn about them. On macOS, `xattr -d com.apple.quarantine decision-memory` lifts the block on a file downloaded with a browser.
 
 ### From source
