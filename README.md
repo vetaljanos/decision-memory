@@ -1,0 +1,76 @@
+# decision-memory
+
+A command-line tool that keeps a project's decisions as Markdown records and finds the relevant ones, for AI agents and for people.
+
+- The records are plain Markdown files in your repository. There is no database: the search index is built in memory on every run.
+- Each decision has an ID, a one-line summary, a status and links to the decisions it replaces or is replaced by.
+- `init` writes instructions for coding agents, so that they search the decisions before a task and record new ones.
+- The search works offline, by words.
+
+## Install
+
+There are no released executables yet. Build it from source with a recent stable [Rust](https://www.rust-lang.org/tools/install) toolchain:
+
+```sh
+git clone https://github.com/vetaljanos/decision-memory.git
+cd decision-memory
+cargo install --path . --locked
+```
+
+This repository uses Git's SHA-256 object format, so it needs a Git version that supports it.
+
+The finished executable needs no Rust, Python or Node.
+
+## Use
+
+Set up a project, in its root directory:
+
+```console
+$ decision-memory init
+Decision memory is set up in /work/shop
+  created decision-memory.toml
+  created docs/decisions/.gitkeep
+  created AGENTS.md
+  created CLAUDE.md
+```
+
+Record a decision and find it again:
+
+```console
+$ decision-memory add "Store sessions in signed cookies" --summary "Sessions live in signed cookies, not in a server-side store."
+D-001 D-001-store-sessions-in-signed-cookies.md
+
+$ decision-memory search where do sessions live
+D-001 [in-force] Sessions live in signed cookies, not in a server-side store.
+  cites: — | cited-by: —
+```
+
+| Command | What it does |
+|---|---|
+| `init` | Sets up a project, or brings its agent instructions up to date |
+| `add TITLE --summary TEXT` | Creates a decision with the next free ID; `--body FILE` or `--body -` adds the text |
+| `search TEXT` | Finds the decisions that match best |
+| `show ID` | Shows one decision with its status and links |
+| `supersede NEW OLD` | Records in both decisions that the new one replaces the old one; `--partial` for a part of it |
+| `next-id` | Prints the next free ID |
+
+Every command takes `--json` for output that programs can read, and `--help`.
+
+## Agents
+
+`init` keeps a marked block in `AGENTS.md` and leaves the rest of the file alone. Claude Code gets it through `CLAUDE.md`. Qwen Code reads `AGENTS.md` only in a trusted folder.
+
+## Settings
+
+`decision-memory.toml` in the project root:
+
+| Key | Meaning | Default |
+|---|---|---|
+| `decision_dir` | Directory of the records | `docs/decisions` |
+| `id_prefix` | What the IDs start with | `D` |
+| `layouts` | `single-file` (one decision per file), `multi-decision` (sections `## <ID>` in a file), or both | `["single-file"]` |
+| `spec_sources` | Directories and `*.md` files whose sections `search` finds too | none |
+
+## Licence
+
+Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT licence](LICENSE-MIT), at your option.
