@@ -21,6 +21,7 @@ const SCHEMA_VERSION: u32 = 1;
 #[derive(Parser)]
 #[command(
     name = "decision-memory",
+    version,
     disable_help_subcommand = true,
     arg_required_else_help = false,
     args_override_self = true
@@ -104,6 +105,13 @@ pub fn run(args: Vec<OsString>) -> u8 {
             Ok(Output {
                 data: Map::from_iter([("help".to_owned(), text.as_str().into())]),
                 text,
+            })
+        }
+        Err(error) if error.kind() == ErrorKind::DisplayVersion => {
+            command = "version".to_owned();
+            Ok(Output {
+                data: Map::from_iter([("version".to_owned(), env!("CARGO_PKG_VERSION").into())]),
+                text: error.render().to_string(),
             })
         }
         Err(error) => {
