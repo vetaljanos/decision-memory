@@ -49,6 +49,9 @@ enum Command {
         /// What the IDs start with, as D in D-008 [default: D]
         #[arg(long)]
         prefix: Option<String>,
+        /// Language of the decisions; `add` then refuses the other one [default: not checked]
+        #[arg(long, value_name = "en|ru")]
+        language: Option<String>,
     },
     /// Print the next free decision ID
     NextId,
@@ -132,13 +135,18 @@ pub fn run(args: Vec<OsString>) -> u8 {
 fn dispatch(cli: &Cli) -> Result<Output> {
     let config = || config::load(cli.config.as_deref());
     match &cli.command {
-        Command::Init { dir, prefix } => {
+        Command::Init {
+            dir,
+            prefix,
+            language,
+        } => {
             if cli.config.is_some() {
                 let message = "init takes no --config: the other commands would not find \
                                such a config by themselves";
                 return Err(Error::usage(message.to_owned()).with("argument", "config"));
             }
-            init::run(dir.as_deref().map(Path::new), prefix.as_deref())
+            let dir = dir.as_deref().map(Path::new);
+            init::run(dir, prefix.as_deref(), language.as_deref())
         }
         Command::NextId => commands::next_id(&config()?),
         Command::Show { id } => commands::show(&config()?, id),

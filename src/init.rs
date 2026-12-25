@@ -11,6 +11,8 @@ use crate::commands::Output;
 use crate::config::{self, Config, Layout};
 use crate::error::{Error, Result};
 use crate::instructions::{self, Problem};
+use crate::language::{Language, Share};
+use crate::scan;
 use crate::textio;
 use crate::write::Staged;
 
@@ -68,15 +70,17 @@ impl Planned {
     }
 }
 
-pub fn run(dir: Option<&Path>, prefix: Option<&str>) -> Result<Output> {
+pub fn run(dir: Option<&Path>, prefix: Option<&str>, language: Option<&str>) -> Result<Output> {
     let cwd = config::current_dir()?;
     check_arguments(dir, prefix)?;
+    let language = language.map(parse_language).transpose()?;
     let (config, is_new) = match config::load_for_init(&cwd)? {
         Some(config) => {
             check_same(&config, &cwd, dir, prefix)?;
+            check_same_language(&config, language)?;
             (config, false)
         }
-        None => (new_config(&cwd, dir, prefix)?, true),
+        None => (new_config(&cwd, dir, prefix, language)?, true),
     };
     let root = textio::resolve(&config.base);
     let dir_shown = match config.decision_dir.strip_prefix(&config.base) {
@@ -147,7 +151,27 @@ pub fn run(dir: Option<&Path>, prefix: Option<&str>) -> Result<Output> {
              instructions; {CODEX_OVERRIDE} was not changed"
         ));
     }
+    notes.extend(language_note(&config));
     Ok(output(&config.base, &files, &notes))
+}
+
+/// Proposes a language for records that nearly all have the same one, when the config sets none.
+fn language_note(config: &Config) -> Option<String> {
+    if config.language.is_some() {
+        return None;
+    }
+    // The setup does not depend on the records, so broken ones only leave this out.
+    let records = scan::discover(config).ok()?;
+    let share = Share::of(records.iter().map(|record| record.text.as_str()));
+    let language = share.proposal()?;
+    Some(format!(
+        "{} of the letters in the existing decisions are Cyrillic, quotes and code left out. To keep \
+         new decisions in {}, add the line `{}` to {} and run `decision-memory init` again",
+        share.percent(),
+        language.name(),
+        language.config_line(),
+        config::FILE_NAME
+    ))
 }
 
 /// Whether `path` is `file` or would be below it. Names that differ in case only are the same file on
@@ -198,6 +222,13 @@ fn check_arguments(dir: Option<&Path>, prefix: Option<&str>) -> Result<()> {
     Ok(())
 }
 
+fn parse_language(key: &str) -> Result<Language> {
+    Language::from_key(key).ok_or_else(|| {
+        let message = "argument --language must be en or ru".to_owned();
+        Error::usage(message).with("argument", "language")
+    })
+}
+
 fn dir_error(problem: &str) -> Error {
     Error::usage(format!("argument --dir {problem}")).with("argument", "dir")
 }
@@ -220,8 +251,32 @@ fn check_same(config: &Config, cwd: &Path, dir: Option<&Path>, prefix: Option<&s
     Err(Error::refusal("already-configured", message).with("file", shown))
 }
 
+/// Refuses a `language` option that differs from the existing config.
+fn check_same_language(config: &Config, language: Option<Language>) -> Result<()> {
+    let Some(wanted) = language.filter(|_| language != config.language) else {
+        return Ok(());
+    };
+    let shown = textio::display(&config.base.join(config::FILE_NAME));
+    let wanted = wanted.config_line();
+    let problem = match config.language {
+        Some(present) => format!(
+            "already has the line `{}`; change it to `{wanted}`",
+            present.config_line()
+        ),
+        None => format!("exists and sets no language; add the line `{wanted}` to it"),
+    };
+    let message =
+        format!("{shown} {problem} and run `decision-memory init` again; nothing written");
+    Err(Error::refusal("already-configured", message).with("file", shown))
+}
+
 /// The config of a new project at `root`.
-fn new_config(root: &Path, dir: Option<&Path>, prefix: Option<&str>) -> Result<Config> {
+fn new_config(
+    root: &Path,
+    dir: Option<&Path>,
+    prefix: Option<&str>,
+    language: Option<Language>,
+) -> Result<Config> {
     let dir = dir.unwrap_or(Path::new(config::DEFAULT_DIR));
     let decision_dir = config::normalize(&root.join(dir));
     let leaves = || dir_error("must not leave the project");
@@ -245,6 +300,7 @@ fn new_config(root: &Path, dir: Option<&Path>, prefix: Option<&str>) -> Result<C
         decision_dir,
         decision_dir_text,
         id_prefix: prefix.unwrap_or(config::DEFAULT_PREFIX).to_owned(),
+        language,
         layouts: vec![Layout::SingleFile],
         spec_sources: Vec::new(),
     })
@@ -253,7 +309,12 @@ fn new_config(root: &Path, dir: Option<&Path>, prefix: Option<&str>) -> Result<C
 fn config_text(config: &Config) -> String {
     let dir = Value::from(config.decision_dir_text.as_str());
     let prefix = Value::from(config.id_prefix.as_str());
-    format!("decision_dir = {dir}\nid_prefix = {prefix}\n")
+    let mut text = format!("decision_dir = {dir}\nid_prefix = {prefix}\n");
+    if let Some(language) = config.language {
+        text.push_str(&language.config_line());
+        text.push('\n');
+    }
+    text
 }
 
 /// The `.gitkeep` of the decision directory, when it has one or needs one.

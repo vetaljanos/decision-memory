@@ -643,3 +643,26 @@ fn a_missing_config_or_default_directory_exits_2() {
     assert_eq!((text.code, text.stdout.as_str()), (Some(2), ""));
     assert!(text.stderr.starts_with("error: "), "{text:?}");
 }
+
+#[test]
+fn language_is_en_or_ru() {
+    for config in ["language = \"en\"", "language = \"ru\""] {
+        let project = Project::new(config, &[]);
+        assert_eq!(project.run(&["next-id"]).ok(), "D-001\n", "{config}");
+    }
+    let values = [
+        "\"de\"",
+        "\"EN\"",
+        "\"english\"",
+        "\"\"",
+        "1",
+        "true",
+        "[\"en\"]",
+    ];
+    for value in values {
+        let project = Project::new(&format!("language = {value}"), &[]);
+        let error = project.run(&["next-id", "--json"]).error(2, "next-id");
+        assert_eq!(error["code"], "config", "{value}");
+        assert_eq!(error["key"], "language", "{value}");
+    }
+}

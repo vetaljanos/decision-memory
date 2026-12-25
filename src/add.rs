@@ -10,6 +10,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::commands::Output;
 use crate::config::{Config, Layout};
 use crate::error::{Error, Result};
+use crate::language;
 use crate::scan::{self, File};
 use crate::status::Graph;
 use crate::textio;
@@ -32,6 +33,9 @@ pub fn run(
     }
     // Read before locking: standard input may take its time.
     let body = body.map(read_body).transpose()?;
+    if let Some(language) = config.language {
+        language::check(language, title, summary, body.as_deref())?;
+    }
 
     let _lock = write::lock(&config.decision_dir)?;
     let mut files = scan::read_files(config, &scan::ALL_LAYOUTS)?;

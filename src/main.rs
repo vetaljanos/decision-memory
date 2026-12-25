@@ -9,6 +9,7 @@ mod error;
 mod fields;
 mod init;
 mod instructions;
+mod language;
 mod lexical;
 mod list;
 mod refs;

@@ -354,3 +354,266 @@ fn parallel_calls_get_different_consecutive_ids() {
         assert_eq!(project.snapshot().len(), 3 + CALLS);
     }
 }
+
+// --- language ---
+
+const EN: &str = r#"language = "en""#;
+const RU: &str = r#"language = "ru""#;
+
+/// Runs `add` with `body` on standard input in a new project with `config`, and checks that it
+/// creates the record.
+fn accepted(config: &str, title: &str, summary: &str, body: &str) {
+    let project = Project::new(config, &[]);
+    let args = ["add", "--summary", summary, "--body", "-", "--", title];
+    let run = project.run_with_input(&args, body.as_bytes());
+    let label = format!("{config} {title:?} {summary:?} {body:?}: {run:?}");
+    assert_eq!(run.code, Some(0), "{label}");
+    assert!(run.stdout.starts_with("D-001 "), "{label}");
+}
+
+/// Like `accepted`, for a refusal for the language: its whole error object, with nothing written.
+fn wrong_language(config: &str, title: &str, summary: &str, body: &str) -> Value {
+    let project = Project::new(config, &[]);
+    let args = ["--summary", summary, "--body", "-", "--", title];
+    let error = refused(&project, &args, body.as_bytes(), 1);
+    assert_eq!(error["code"], "language", "{title:?} {summary:?} {body:?}");
+    error
+}
+
+/// The place, the excerpt and the advice that every refusal for the language names.
+fn assert_explains(error: &Value, place: &str, excerpt: &str) {
+    let message = error["message"].as_str().unwrap();
+    assert!(message.starts_with(place), "{message}");
+    for part in [excerpt, "translate", "`backticks`"] {
+        assert!(message.contains(part), "{part}: {message}");
+    }
+    assert!(message.ends_with("nothing written"), "{message}");
+}
+
+#[test]
+fn without_a_language_russian_text_is_accepted() {
+    accepted("", "Сарай", "Красить зелёным", "Так спокойнее.\n");
+}
+
+#[test]
+fn an_english_store_refuses_one_cyrillic_letter_and_names_the_place() {
+    // Title, summary, body, `part`, start of the message, excerpt.
+    let cases = [
+        ("Shed ж", "s", "b", "title", "the title", "\"ж\""),
+        ("Сарай", "s", "b", "title", "the title", "\"Сарай\""),
+        (
+            "t",
+            "Paint it зелёным now",
+            "b",
+            "summary",
+            "the summary",
+            "\"зелёным now\"",
+        ),
+        ("t", "s", "Say ж.\n", "body", "line 1 of the body", "\"ж.\""),
+    ];
+    for (title, summary, body, part, place, excerpt) in cases {
+        let error = wrong_language(EN, title, summary, body);
+        assert_eq!(error["part"], part);
+        assert_explains(&error, place, excerpt);
+        let line = (part == "body").then_some(1);
+        assert_eq!(error.get("line").and_then(Value::as_u64), line, "{error}");
+    }
+}
+
+#[test]
+fn an_english_store_counts_the_lines_of_the_body() {
+    // Body and the line of its first Cyrillic letter outside code.
+    let cases = [
+        ("one\ntwo\n\nfour слово\nfive слово\n", 4),
+        ("one\r\ntwo\r\n\r\nслово\r\n", 4),
+        ("\n\nслово\n", 3),
+        ("```\nслово\n```\nслово\n", 4),
+        ("~~~\r\nслово\r\n~~~\r\n\r\nслово\r\n", 5),
+        ("````\n```\nслово\n````\nслово\n", 5),
+        ("- ```\n  code\n  ```\nслово\n", 4),
+        ("> ```\n> code\n\nслово\n", 4),
+        ("a `span\nover lines` then\nслово\n", 3),
+        // A span that is not closed hides nothing, and one does not go past a blank line.
+        ("a ` слово\n", 1),
+        ("a `` слово `\n", 1),
+        ("a `one\n\nслово` b\n", 3),
+        ("a ` b\n- слово ` c\n", 2),
+        // a decomposed `й`
+        ("the \u{438}\u{306}\n", 1),
+    ];
+    for (body, line) in cases {
+        let error = wrong_language(EN, "t", "s", body);
+        assert_eq!(error["part"], "body", "{body:?}");
+        assert_eq!(error["line"], line, "{body:?}");
+    }
+
+    let project = Project::new(EN, &[]);
+    project.write("body.txt", "one\r\nслово\r\n");
+    let args = ["t", "--summary", "s", "--body", "body.txt"];
+    let error = refused(&project, &args, b"", 1);
+    assert_eq!(
+        (&error["code"], &error["line"]),
+        (&json!("language"), &json!(2))
+    );
+    let run = project.run(&["add", "Сарай", "--summary", "s"]);
+    assert_eq!((run.code, run.stdout.as_str()), (Some(1), ""), "{run:?}");
+    assert!(run.stderr.ends_with("nothing written\n"), "{run:?}");
+}
+
+#[test]
+fn an_english_store_does_not_check_code() {
+    accepted(
+        EN,
+        "Keep `Сарай`",
+        "The button says `Открыть`",
+        "See `Открыть`.\n",
+    );
+    let bodies = [
+        "``a ` слово``\n",
+        "```\nслово\n```\n",
+        "```text\nслово\n```\n",
+        "~~~ `x`\nслово\n~~~\n",
+        "````\n```\nслово\n````\n",
+        "```\r\nслово\r\n```\r\n",
+        "```\n> ```\nслово\n```\n",
+        "- item\n\n  ```\n  слово\n  ```\n",
+        "1. ```\n   слово\n   ```\n",
+        "> ```\n> слово\n> ```\n",
+        ">~~~\n>слово\n>~~~\n",
+        "- > ```\n  > слово\n  > ```\n",
+    ];
+    for body in bodies {
+        accepted(EN, "t", "s", body);
+    }
+}
+
+#[test]
+fn an_excerpt_of_a_long_line_is_cut_between_characters() {
+    let ef = |n: usize| "ф".repeat(n);
+    let emoji = |n: usize| "\u{1f642}".repeat(n);
+    let cases = [
+        (format!("ab {}", ef(100)), format!("\"{}…\"", ef(60))),
+        (ef(60), format!("\"{}\"", ef(60))),
+        (
+            format!("{}ж{}", emoji(25), emoji(80)),
+            format!("\"{}ж{}…\"", emoji(20), emoji(39)),
+        ),
+        (
+            format!(
+                "{}\u{438}\u{306}{}",
+                "x ".repeat(50),
+                "\u{438}\u{306}".repeat(50)
+            ),
+            format!("\"{}…\"", "\u{438}\u{306}".repeat(30)),
+        ),
+    ];
+    for (body, excerpt) in cases {
+        let error = wrong_language(EN, "t", "s", &body);
+        assert_explains(&error, "line 1 of the body", &excerpt);
+    }
+}
+
+#[test]
+fn a_russian_store_accepts_english_terms_and_text_in_code_only() {
+    accepted(
+        RU,
+        "Use TOML",
+        "Храним config в TOML",
+        "Без YAML: `serde` проще.\n",
+    );
+    accepted(RU, "Сарай", "`cargo build`", "```\nmake all\n```\n");
+    accepted(RU, "t", "`make`", "`make`\n");
+}
+
+#[test]
+fn a_russian_store_refuses_an_all_english_summary_or_body() {
+    let cases = [
+        (
+            "Paint it green",
+            "Так надо.\n",
+            "summary",
+            "the summary",
+            "\"Paint it green\"",
+        ),
+        (
+            "Красить",
+            "It is calm.\n",
+            "body",
+            "line 1 of the body",
+            "\"It is calm.\"",
+        ),
+        (
+            "Красить",
+            "`код`\n\nIt is calm.\n",
+            "body",
+            "line 3 of the body",
+            "\"It is calm.\"",
+        ),
+        (
+            "`код` only this",
+            "Так.\n",
+            "summary",
+            "the summary",
+            "\"only this\"",
+        ),
+    ];
+    for (summary, body, part, place, excerpt) in cases {
+        let error = wrong_language(RU, "Shed", summary, body);
+        assert_eq!(error["part"], part, "{summary:?} {body:?}");
+        assert_explains(&error, place, excerpt);
+        assert!(error["message"].as_str().unwrap().contains("Russian"));
+    }
+}
+
+#[test]
+fn an_english_store_lets_no_cyrillic_outside_code_through() {
+    let bodies = [
+        // text after a closed fence
+        "- > ```\n  > code\n  > ```\n\nслово\n",
+        // a fence in a list ends with its item
+        "- ```\n  code\n\nслово\n",
+        "- ```\n  code\n- слово\n",
+        // indented code is no fence
+        "Text.\n\n    ```\n\nслово\n",
+        // a span does not leave its heading, quote, table row or paragraph
+        "## A ` b\nслово `\n",
+        "a ` b\n> слово ` c\n",
+        "| a ` |\n|---|\n| слово ` |\n",
+        "a ` b\n***\nслово ` c\n",
+        // escaped backticks open no span
+        "a \\` слово \\` b\n",
+        // a fence mark in a comment opens none
+        "<!--\n```\n-->\nслово\n",
+    ];
+    let through: Vec<&str> = bodies
+        .into_iter()
+        .filter(|body| {
+            let project = Project::new(EN, &[]);
+            let args = ["add", "t", "--summary", "s", "--body", "-"];
+            project.run_with_input(&args, body.as_bytes()).code != Some(1)
+        })
+        .collect();
+    assert!(through.is_empty(), "not refused: {through:#?}");
+}
+
+#[test]
+fn an_english_store_checks_an_indented_code_block() {
+    let error = wrong_language(EN, "t", "s", "Text.\n\n    слово\n");
+    assert_eq!(error["line"], 3);
+}
+
+#[test]
+fn an_english_store_checks_a_span_over_lines_and_a_fence_that_is_not_closed() {
+    // Body and the line of its first Cyrillic letter.
+    let cases = [
+        ("a `span\nслово` b\n", 2),
+        ("```\nслово, never closed\n", 2),
+        // the fence left open in the list does not end at the later one
+        ("- ```\n  code\n\nслово\n\n```\nmake\n```\n", 4),
+    ];
+    for (body, line) in cases {
+        let error = wrong_language(EN, "t", "s", body);
+        assert_eq!(error["part"], "body", "{body:?}");
+        assert_eq!(error["line"], line, "{body:?}");
+    }
+}

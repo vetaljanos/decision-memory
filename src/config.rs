@@ -7,13 +7,20 @@ use std::path::{Component, Path, PathBuf};
 use toml::{Table, Value};
 
 use crate::error::{Error, Result};
+use crate::language::Language;
 use crate::textio;
 
 pub const FILE_NAME: &str = "decision-memory.toml";
 pub const DEFAULT_DIR: &str = "docs/decisions";
 pub const DEFAULT_PREFIX: &str = "D";
 pub const PREFIX_GRAMMAR: &str = "[A-Za-z][A-Za-z0-9]{0,15}";
-const KEYS: [&str; 4] = ["decision_dir", "id_prefix", "layouts", "spec_sources"];
+const KEYS: [&str; 5] = [
+    "decision_dir",
+    "id_prefix",
+    "language",
+    "layouts",
+    "spec_sources",
+];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Layout {
@@ -39,6 +46,8 @@ pub struct Config {
     /// `decision_dir` as the config writes it.
     pub decision_dir_text: String,
     pub id_prefix: String,
+    /// The language that new records must have; none when any will do.
+    pub language: Option<Language>,
     pub layouts: Vec<Layout>,
     /// Existing directories and `*.md` files whose sections `search` finds too.
     pub spec_sources: Vec<PathBuf>,
@@ -118,6 +127,7 @@ fn read(path: &Path, shown: &str, dir_may_be_missing: bool) -> Result<Config> {
         decision_dir_text,
         layouts: layouts(table.get("layouts"))?,
         id_prefix: id_prefix(table.get("id_prefix"))?,
+        language: language(table.get("language"))?,
         spec_sources: spec_sources(table.get("spec_sources"), base)?,
         base: base.to_owned(),
     })
@@ -186,6 +196,17 @@ fn id_prefix(value: Option<&Value>) -> Result<String> {
             Err(Error::config("id_prefix", message))
         }
     }
+}
+
+fn language(value: Option<&Value>) -> Result<Option<Language>> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let language = value.as_str().and_then(Language::from_key);
+    language.map(Some).ok_or_else(|| {
+        let message = "config key 'language' must be 'en' or 'ru'";
+        Error::config("language", message.to_owned())
+    })
 }
 
 fn spec_sources(value: Option<&Value>, base: &Path) -> Result<Vec<PathBuf>> {
