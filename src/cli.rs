@@ -13,7 +13,7 @@ use crate::config;
 use crate::error::{Error, REFUSAL, Result};
 use crate::search;
 use crate::status::Kind;
-use crate::{add, init, supersede};
+use crate::{add, init, list, supersede};
 
 const SCHEMA_VERSION: u32 = 1;
 
@@ -62,6 +62,12 @@ enum Command {
         /// Words to search for; text starting with `-` goes after `--`
         #[arg(required = true)]
         text: Vec<String>,
+    },
+    /// List all decisions with their status and summary
+    List {
+        /// Only the decisions with this status
+        #[arg(long, value_parser = list::STATUSES)]
+        status: Option<String>,
     },
     /// Record in both decisions that a new one replaces an old one
     Supersede {
@@ -140,6 +146,7 @@ fn dispatch(cli: &Cli) -> Result<Output> {
             let query = search::query(text)?;
             search::run(&config()?, &query)
         }
+        Command::List { status } => list::run(&config()?, status.as_deref()),
         Command::Supersede {
             new,
             old,

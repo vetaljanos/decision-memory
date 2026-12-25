@@ -1,4 +1,4 @@
-//! What a search result says about a record besides status and links: title, summary, commits.
+//! What `search` and `list` say about a record besides status and links: title, summary, commits.
 
 use crate::config::Layout;
 use crate::scan::Record;
