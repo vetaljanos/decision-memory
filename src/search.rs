@@ -13,6 +13,8 @@ use crate::status::{self, Graph};
 use crate::textio::is_blank;
 use crate::{chunking, fields, lexical};
 
+/// The text output when there is nothing to show.
+pub const NO_MATCH: &str = "no matching decisions\n";
 const MAX_RESULTS: usize = 5;
 /// The share of the best linked record's score that a record gets on top of its own.
 const LINK: f64 = 0.1;
@@ -60,7 +62,7 @@ pub fn run(config: &Config, query: &str) -> Result<Output> {
         candidates.push(data);
     }
     if candidates.is_empty() {
-        text.push_str("no matching decisions\n");
+        text.push_str(NO_MATCH);
     }
     let data = Map::from_iter([
         ("query".to_owned(), query.into()),
@@ -136,6 +138,16 @@ fn best_linked(entries: &[Entry], own: &[f64], prefix: &str) -> Vec<f64> {
     linked
 }
 
+/// The line that stands for a record in text output, without a line end.
+pub fn headline(record: &Record, status: &str) -> String {
+    let summary = fields::summary(record).map(|s| clip_words(s, SUMMARY_CAP));
+    format!(
+        "{} [{status}] {}",
+        clip(&record.id, ID_CAP),
+        summary.unwrap_or_else(|| fields::title(record))
+    )
+}
+
 fn describe_record(
     record: &Record,
     records: &[Record],
@@ -164,10 +176,8 @@ fn describe_record(
         links.push(format!("pending: {}", ids(&status.pending_successors)));
     }
     let mut text = format!(
-        "{} [{}] {}\n  {}\n",
-        clip(&record.id, ID_CAP),
-        status.status,
-        summary.map_or(title.clone(), |s| clip_words(s, SUMMARY_CAP)),
+        "{}\n  {}\n",
+        headline(record, status.status),
         links.join(" | ")
     );
     if unverified {

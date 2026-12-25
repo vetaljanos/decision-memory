@@ -10,6 +10,7 @@ mod fields;
 mod init;
 mod instructions;
 mod lexical;
+mod list;
 mod refs;
 mod scan;
 mod search;

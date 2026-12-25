@@ -74,6 +74,7 @@ D-001 [in-force] Sessions live in signed cookies, not in a server-side store.
 | `init` | Sets up a project, or brings its agent instructions up to date |
 | `add TITLE --summary TEXT` | Creates a decision with the next free ID and the current date; `--body FILE` or `--body -` adds the text |
 | `search TEXT` | Finds the decisions that match best |
+| `list` | Lists all decisions with their status and summary; `--status STATUS` limits it to one status |
 | `show ID` | Shows one decision with its status and links |
 | `supersede NEW OLD` | Records in both decisions that the new one replaces the old one; `--partial` for a part of it |
 | `next-id` | Prints the next free ID |
