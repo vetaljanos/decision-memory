@@ -840,3 +840,224 @@ mod symlinks {
         }
     }
 }
+
+// --- language ---
+
+#[test]
+fn language_option_writes_the_key_that_add_obeys() {
+    // Value, a summary it accepts, one it refuses.
+    for (language, right, wrong) in [("en", "Green", "Зелёный"), ("ru", "Зелёный", "Green")]
+    {
+        let project = Project::empty();
+        let run = project.run(&["--json", "init", "--language", language]);
+        assert_eq!(run.json()["notes"], json!([]));
+        let config = format!("{DEFAULT_CONFIG}language = \"{language}\"\n");
+        assert_eq!(read(&project, CONFIG), config);
+        let refused = project.run(&["--json", "add", "Shed", "--summary", wrong]);
+        assert_eq!(refused.error(1, "add")["code"], "language", "{language}");
+        project.run(&["add", "Shed", "--summary", right]).ok();
+        assert_settled(&project, &project.0, language);
+
+        let before = project.snapshot();
+        let again = actions(&project.run(&["--json", "init", "--language", language]));
+        assert!(again.iter().all(|a| a.ends_with(" unchanged")), "{again:?}");
+        assert_eq!(project.snapshot(), before, "{language}");
+    }
+}
+
+#[test]
+fn language_option_takes_en_or_ru_only() {
+    for value in ["de", "EN", "russian", ""] {
+        for files in [&[][..], &[(CONFIG, "language = \"en\"\n")][..]] {
+            let project = project(files);
+            let before = project.snapshot();
+            let run = project.run(&["--json", "init", "--language", value]);
+            let error = run.error(2, "init");
+            assert_eq!(error["code"], "usage", "{value:?}");
+            assert_eq!(error["argument"], "language", "{value:?}");
+            assert_eq!(project.snapshot(), before, "{value:?}");
+        }
+    }
+}
+
+#[test]
+fn language_option_that_differs_from_the_config_is_refused_with_the_line_to_set() {
+    let cases = [
+        ("", "en"),
+        ("id_prefix = \"D\"\n", "ru"),
+        ("language = \"ru\"\n", "en"),
+        ("language = \"en\"\n", "ru"),
+    ];
+    for (config, language) in cases {
+        let project = project(&[(CONFIG, config)]);
+        let before = project.snapshot();
+        let run = project.run(&["--json", "init", "--language", language]);
+        let error = run.error(1, "init");
+        assert_eq!(error["code"], "already-configured", "{config:?}");
+        let message = error["message"].as_str().unwrap();
+        let line = format!("`language = \"{language}\"`");
+        assert!(message.contains(&line), "{message}");
+        assert!(message.ends_with("nothing written"), "{message}");
+        assert!(error["file"].as_str().unwrap().ends_with(CONFIG));
+        assert_eq!(project.snapshot(), before, "{config:?}");
+    }
+}
+
+const ENGLISH: &str = "# Paint the shed\n\nSummary: The garden shed is painted green every spring.\n\
+    Status: in-force\n\nThe colour is calm and matches the hedge. Buy the paint early, because the \
+    shop runs out of it. The door and the window frames get the same colour as the walls, and the \
+    roof stays as it is. Brushes are washed and dried after each day of work, then stored in the \
+    box under the bench. Nobody paints in the rain.\n";
+const RUSSIAN: &str = "# Красим сарай\n\nSummary: Садовый сарай каждую весну красят в зелёный.\n\
+    Status: in-force\n\nЭтот цвет спокойный и подходит к изгороди. Краску покупают заранее, потому \
+    что в магазине она быстро заканчивается. Дверь и рамы красят тем же цветом, что и стены, а \
+    крышу не трогают. Кисти моют и сушат после каждого дня работы и убирают в ящик под лавкой. \
+    Под дождём никто не красит.\n";
+
+/// The notes of `init` for these records, the same in text and `--json`; the config stays as it is.
+fn notes(config: &str, records: &[(&str, &str)]) -> Vec<String> {
+    let project = Project::new(config, records);
+    let run = project.run(&["init"]);
+    let text: Vec<String> = run
+        .ok()
+        .lines()
+        .filter_map(|line| line.strip_prefix("Note: "))
+        .map(str::to_owned)
+        .collect();
+    let data = project.run(&["--json", "init"]).json();
+    assert_eq!(data["notes"], json!(text), "{records:?}");
+    assert_eq!(read(&project, CONFIG), config, "{records:?}");
+    text
+}
+
+fn assert_proposes(records: &[(&str, &str)], language: &str) {
+    let notes = notes("", records);
+    assert_eq!(notes.len(), 1, "{records:?}: {notes:?}");
+    let line = format!("`language = \"{language}\"`");
+    assert!(notes[0].contains(&line), "{notes:?}");
+}
+
+#[test]
+fn proposes_the_language_of_the_records_without_setting_it() {
+    let with_quotes = format!(
+        "{ENGLISH}\nThe user said «да, красим в зелёный цвет» and \"только весной\", then “всегда”.\n\
+         > Красить каждую весну, и никак иначе, это решено окончательно.\n\n\
+         The label is `Открыть сарай и покрасить стены`.\n\n\
+         ```\nСадовый сарай, зелёная краска, кисти и ведро\n```\n"
+    );
+    assert_proposes(&[("D-001-a.md", &with_quotes)], "en");
+    // A few Russian words outside quotes do not make a store mixed.
+    let with_words = format!("{ENGLISH}\nThe user said: да.\n");
+    assert_proposes(&[("D-001-a.md", &with_words)], "en");
+    let mostly = format!("{RUSSIAN}\nWe use TOML and Git.\n");
+    assert_proposes(&[("D-001-a.md", &mostly)], "ru");
+    assert_proposes(&[("D-001-a.md", RUSSIAN), ("D-002-b.md", RUSSIAN)], "ru");
+}
+
+#[test]
+fn proposes_no_language_without_a_clear_one() {
+    let mixed = [
+        ("D-001-a.md", ENGLISH),
+        ("D-002-b.md", ENGLISH),
+        ("D-003-c.md", RUSSIAN),
+    ];
+    let cases: [(&str, &[(&str, &str)]); 5] = [
+        ("", &mixed),
+        (
+            "",
+            &[(
+                "D-001-a.md",
+                "# Shed\n\nSummary: Paint it green.\nStatus: in-force\n",
+            )],
+        ),
+        ("", &[]),
+        ("language = \"en\"\n", &[("D-001-a.md", ENGLISH)]),
+        ("language = \"en\"\n", &[("D-001-a.md", RUSSIAN)]),
+    ];
+    for (config, records) in cases {
+        assert_eq!(notes(config, records), [""; 0], "{config:?} {records:?}");
+    }
+}
+
+#[test]
+fn broken_records_do_not_stop_the_setup() {
+    let project = Project::new("", &[("D-001-a.md", ENGLISH)]);
+    project.write("docs/decisions/D-002-b.md", b"caf\xe9\n");
+    project.run(&["init"]).ok();
+    assert!(read(&project, "AGENTS.md").starts_with(START));
+
+    let twice = [("D-001-a.md", ENGLISH), ("D-0001-b.md", ENGLISH)];
+    let project = Project::new("", &twice);
+    project.run(&["init"]).ok();
+    assert!(read(&project, "AGENTS.md").starts_with(START));
+}
+
+#[test]
+fn a_quote_over_two_lines_is_left_out_of_the_measure() {
+    let text = format!(
+        "{ENGLISH}\nThe user said «да, красим сарай в зелёный цвет каждую весну\n\
+         и никогда не красим его под дождём».\n"
+    );
+    assert_proposes(&[("D-001-a.md", &text)], "en");
+}
+
+#[test]
+fn the_block_of_a_set_language_asks_for_a_translation() {
+    let plain = block();
+    let multi = "layouts = [\"multi-decision\"]\n";
+    for (key, name) in [("en", "English"), ("ru", "Russian")] {
+        for layouts in ["", multi] {
+            let label = format!("{key} {layouts:?}");
+            let project = project(&[(CONFIG, layouts)]);
+            project.run(&["init"]).ok();
+            let without = read(&project, "AGENTS.md");
+
+            // The key added by hand updates the block.
+            project.write(CONFIG, format!("{layouts}language = \"{key}\"\n"));
+            let actions = actions(&project.run(&["--json", "init"]));
+            assert!(actions.contains(&"AGENTS.md updated".to_owned()), "{label}");
+            let with = read(&project, "AGENTS.md");
+            assert_ne!(with, without, "{label}");
+            for part in [
+                name,
+                "translate",
+                "consent",
+                "\"yes\"",
+                "the user agreed to",
+            ] {
+                assert!(with.contains(part), "{label} {part}: {with}");
+            }
+            assert!(!with.contains("own words"), "{label}: {with}");
+            assert_settled(&project, &project.0, &label);
+
+            project.write(CONFIG, layouts);
+            project.run(&["init"]).ok();
+            assert_eq!(read(&project, "AGENTS.md"), without, "{label}");
+        }
+    }
+    assert!(plain.contains("the user's own words"), "{plain}");
+}
+
+/// The single-file block without the key is pinned whole by `sets_up_an_empty_directory`.
+#[test]
+fn the_multi_decision_block_without_a_language_is_unchanged() {
+    let project = project(&[(CONFIG, "layouts = [\"multi-decision\"]\n")]);
+    project.run(&["init"]).ok();
+    let line = "- When the user makes a decision that should last, record it in a Markdown file in \
+        `docs/decisions`: a section `## <ID>: <title>` with the lines `Summary: <the rule in one \
+        line>` and `Status: in-force`, then the user's own words, the rule and its reason. \
+        `decision-memory next-id` prints the ID to use. Record only what the user decided, not your \
+        own assumptions.";
+    let single = block();
+    let lines: Vec<&str> = single
+        .lines()
+        .map(|l| {
+            if l.starts_with("- When the user makes") {
+                line
+            } else {
+                l
+            }
+        })
+        .collect();
+    assert_eq!(read(&project, "AGENTS.md"), lines.join("\n") + "\n");
+}

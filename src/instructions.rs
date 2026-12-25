@@ -25,15 +25,27 @@ pub enum Problem {
 /// The block for a project, with `\n` line ends and without a final one. `dir` is shown as it is.
 pub fn block(config: &Config, dir: &str) -> String {
     let prefix = &config.id_prefix;
+    let (words, language) = match config.language {
+        None => ("the user's own words", String::new()),
+        Some(language) => (
+            "the user's words",
+            format!(
+                " Write the record in {}, the user's words too: translate them faithfully. Do not \
+                 quote a bare consent such as \"yes\"; say what the user agreed to.",
+                language.name()
+            ),
+        ),
+    };
     let record = if config.layouts.contains(&Layout::SingleFile) {
-        "record it: `decision-memory add \"<title>\" --summary \"<the rule in one line>\" --body -`, \
-         with the user's own words, the rule and its reason on standard input."
-            .to_owned()
+        format!(
+            "record it: `decision-memory add \"<title>\" --summary \"<the rule in one line>\" \
+             --body -`, with {words}, the rule and its reason on standard input."
+        )
     } else {
         // `add` is refused in such a project.
         format!(
             "record it in a Markdown file in `{dir}`: a section `## <ID>: <title>` with the lines \
-             `Summary: <the rule in one line>` and `Status: in-force`, then the user's own words, \
+             `Summary: <the rule in one line>` and `Status: in-force`, then {words}, \
              the rule and its reason. `decision-memory next-id` prints the ID to use."
         )
     };
@@ -49,8 +61,8 @@ This project keeps its decisions as Markdown records in `{dir}` and finds them w
 `decision-memory search <key terms>`. Read a relevant record in full with \
 `decision-memory show {prefix}-NNN`. Follow records that are `in-force`; a `superseded` one names \
 its successor, and a `partially superseded` one still holds where its successor does not replace it.
-- When the user makes a decision that should last, {record} Record only what the user decided, not \
-your own assumptions.
+- When the user makes a decision that should last, {record}{language} Record only what \
+the user decided, not your own assumptions.
 - When a new decision replaces an old one, add the new one first, then run \
 `decision-memory supersede <new ID> <old ID>` (`--partial` if a part of the old one stays valid). \
 Do not edit IDs, `Status:` lines or links by hand.
@@ -209,7 +221,7 @@ fn is_indented(line: &str) -> bool {
 }
 
 /// The first character of `text`, how often it is repeated, and the rest.
-fn run(text: &str) -> (char, usize, &str) {
+pub fn run(text: &str) -> (char, usize, &str) {
     let mark = text.chars().next().unwrap_or(' ');
     let rest = text.trim_start_matches(mark);
     (mark, (text.len() - rest.len()) / mark.len_utf8(), rest)
@@ -217,7 +229,7 @@ fn run(text: &str) -> (char, usize, &str) {
 
 /// `line` without indentation, quote marks and list bullets, and whether one of these is followed by
 /// a tab or by four or more blanks, so that the rest may be indented code.
-fn without_containers(line: &str) -> (&str, bool) {
+pub fn without_containers(line: &str) -> (&str, bool) {
     let mut line = line.trim_start();
     let mut wide_gap = false;
     loop {

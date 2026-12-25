@@ -58,6 +58,8 @@ Decision memory is set up in /work/shop
   created CLAUDE.md
 ```
 
+`--dir` and `--prefix` choose another directory and ID prefix. `--language en` or `--language ru` sets the language of the decisions (see [Settings](#settings)).
+
 Record a decision and find it again:
 
 ```console
@@ -93,8 +95,13 @@ Every command takes `--json` for output that programs can read, and `--help`. `d
 |---|---|---|
 | `decision_dir` | Directory of the records | `docs/decisions` |
 | `id_prefix` | What the IDs start with | `D` |
+| `language` | Language of the records, `en` or `ru` | not checked |
 | `layouts` | `single-file` (one decision per file), `multi-decision` (sections `## <ID>` in a file), or both | `["single-file"]` |
 | `spec_sources` | Directories and `*.md` files whose sections `search` finds too | none |
+
+With `language` set, `add` refuses a title, summary or body in the other language, and the instructions from `init` tell agents to translate the user's words. Text in code spans within a line and closed code fences is not checked, and English terms in Russian text are fine. Languages are told apart by script only: Russian from English, but not English from German.
+
+After you change a setting, run `decision-memory init` again to update the agent instructions. When the existing records are clearly in one language and the key is not set, `init` proposes the value.
 
 ## Licence
 
